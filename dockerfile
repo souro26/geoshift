@@ -31,7 +31,10 @@ RUN pip install --no-cache-dir \
 # Pre-cache both Champion (resnet50) and Challenger (swin_t) weights
 RUN python -c "from torchvision import models; models.resnet50(weights=models.ResNet50_Weights.DEFAULT); models.swin_t(weights=models.Swin_T_Weights.DEFAULT)"
 
+RUN pip install --no-cache-dir pyyaml
+
 COPY pyproject.toml ./
+COPY configs ./configs
 COPY src ./src
 COPY assets/samples ./assets/samples
 
