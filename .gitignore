@@ -33,6 +33,9 @@ runs/
 *.pth
 *.ckpt
 *.onnx
+!models/serving/
+!models/serving/**/*.pt
+!models/serving/**/*.json
 
 # Jupyter
 .ipynb_checkpoints/

@@ -1,0 +1,40 @@
+{
+  "backbone": "resnet50",
+  "heldout_region": "Africa",
+  "temperature": 0.914462,
+  "threshold_source": "in_distribution_validation",
+  "id_selective_prediction": [
+    {
+      "target_coverage": 1.0,
+      "confidence_threshold": 0.188042
+    },
+    {
+      "target_coverage": 0.95,
+      "confidence_threshold": 0.552402
+    },
+    {
+      "target_coverage": 0.9,
+      "confidence_threshold": 0.691716
+    },
+    {
+      "target_coverage": 0.85,
+      "confidence_threshold": 0.796699
+    },
+    {
+      "target_coverage": 0.8,
+      "confidence_threshold": 0.866372
+    },
+    {
+      "target_coverage": 0.7,
+      "confidence_threshold": 0.94554
+    },
+    {
+      "target_coverage": 0.6,
+      "confidence_threshold": 0.976777
+    },
+    {
+      "target_coverage": 0.5,
+      "confidence_threshold": 0.989423
+    }
+  ]
+}

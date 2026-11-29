@@ -10,6 +10,7 @@ from geoshift.evaluation import (
     compute_expected_calibration_error,
     compute_negative_log_likelihood,
     compute_selective_prediction_curve,
+    evaluate_selective_prediction_thresholds,
     fit_temperature,
 )
 
@@ -72,6 +73,31 @@ def test_selective_prediction_curve_improves_accuracy_at_lower_coverage() -> Non
     assert curve[0]["accuracy"] == pytest.approx(0.5)
     assert curve[1]["target_coverage"] == 0.5
     assert curve[1]["accuracy"] == pytest.approx(1.0)
+
+
+def test_ood_metrics_use_validation_selected_thresholds() -> None:
+    """Target-domain metrics keep ID thresholds instead of reselecting OOD quantiles."""
+
+    val_probs = np.array(
+        [[0.95, 0.05], [0.85, 0.15], [0.65, 0.35], [0.55, 0.45]]
+    )
+    val_labels = np.array([0, 0, 1, 1])
+    id_curve = compute_selective_prediction_curve(
+        val_probs,
+        val_labels,
+        coverages=(0.5,),
+    )
+    test_probs = np.array([[0.7, 0.3], [0.6, 0.4]])
+
+    ood_curve = evaluate_selective_prediction_thresholds(
+        test_probs,
+        np.array([0, 1]),
+        calibration_curve=id_curve,
+    )
+
+    assert ood_curve[0]["confidence_threshold"] == id_curve[0]["confidence_threshold"]
+    assert ood_curve[0]["actual_coverage"] == 0.0
+    assert ood_curve[0]["accuracy"] is None
 
 
 def test_invalid_calibration_inputs_raise_value_error() -> None:

@@ -21,18 +21,29 @@ def _create_mock_fold_dir(
 
     torch.save(
         {
+            "backbone": "efficientnet_b0",
             "head_state_dict": head.state_dict(),
             "class_names": ["bag", "car", "dog"],
         },
-        fold_dir / "logits_and_head.pt",
+        fold_dir / "head.pt",
     )
 
     reliability = {
+        "backbone": "efficientnet_b0",
+        "heldout_region": fold_dir.name.replace("heldout_", ""),
         "temperature": temperature,
-        "ood_selective_prediction": [
+        "threshold_source": "in_distribution_validation",
+        "id_selective_prediction": [
             {
                 "target_coverage": 0.90,
                 "confidence_threshold": threshold,
+                "accuracy": 0.94,
+            }
+        ],
+        "ood_selective_prediction": [
+            {
+                "target_coverage": 0.90,
+                "confidence_threshold": 0.01,
                 "accuracy": 0.94,
             }
         ],
@@ -99,7 +110,7 @@ def test_abstention_disabled_when_threshold_is_zero(tmp_path: Path) -> None:
 def test_predictor_invalid_inputs_and_missing_artifact(tmp_path: Path) -> None:
     """Missing artifacts, non-PIL images, and invalid top_k should raise errors."""
 
-    with pytest.raises(FileNotFoundError, match="Missing fold artifact"):
+    with pytest.raises(FileNotFoundError, match="Missing serving head"):
         GeoShiftPredictor.from_fold_dir(tmp_path / "missing_fold")
 
     fold_dir = _create_mock_fold_dir(tmp_path / "heldout_Africa")
@@ -115,3 +126,22 @@ def test_predictor_invalid_inputs_and_missing_artifact(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="top_k"):
         predictor.predict_image(Image.new("RGB", (32, 32)), top_k=0)
+
+
+def test_from_fold_dir_rejects_ood_only_thresholds(tmp_path: Path) -> None:
+    """Serving must fail closed when validation-derived thresholds are absent."""
+
+    fold_dir = _create_mock_fold_dir(tmp_path / "heldout_Africa")
+    reliability_path = fold_dir / "reliability.json"
+    reliability = json.loads(reliability_path.read_text(encoding="utf-8"))
+    reliability.pop("id_selective_prediction")
+    reliability["threshold_source"] = "ood_test"
+    reliability_path.write_text(json.dumps(reliability), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="in-distribution validation"):
+        GeoShiftPredictor.from_fold_dir(
+            fold_dir=fold_dir,
+            backbone_name="efficientnet_b0",
+            pretrained_backbone=False,
+            device=torch.device("cpu"),
+        )

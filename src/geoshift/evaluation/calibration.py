@@ -176,3 +176,49 @@ def compute_selective_prediction_curve(
         )
 
     return curve
+
+
+def evaluate_selective_prediction_thresholds(
+    probs: np.ndarray,
+    y_true: np.ndarray,
+    calibration_curve: Sequence[dict[str, float | int]],
+) -> list[dict[str, float | int | None]]:
+    """Evaluate target probabilities using thresholds selected on calibration data."""
+
+    probs_arr, y_true_arr = _validate_probs_and_labels(probs, y_true)
+    if not calibration_curve:
+        raise ValueError("calibration_curve cannot be empty.")
+
+    confidences = probs_arr.max(axis=1)
+    predictions = probs_arr.argmax(axis=1)
+    correct = predictions == y_true_arr
+    evaluated_curve: list[dict[str, float | int | None]] = []
+
+    for point in calibration_curve:
+        target_coverage = float(point["target_coverage"])
+        threshold = float(point["confidence_threshold"])
+        if not (0.0 < target_coverage <= 1.0):
+            raise ValueError(
+                f"Target coverage must be in (0, 1], got {target_coverage}."
+            )
+        if not np.isfinite(threshold) or not (0.0 <= threshold <= 1.0):
+            raise ValueError(f"Invalid confidence threshold: {threshold}.")
+
+        accepted = confidences >= threshold
+        num_accepted = int(accepted.sum())
+        accuracy = (
+            round(float(correct[accepted].mean()), 6)
+            if num_accepted
+            else None
+        )
+        evaluated_curve.append(
+            {
+                "target_coverage": round(target_coverage, 4),
+                "actual_coverage": round(num_accepted / len(y_true_arr), 6),
+                "num_accepted": num_accepted,
+                "confidence_threshold": round(threshold, 6),
+                "accuracy": accuracy,
+            }
+        )
+
+    return evaluated_curve

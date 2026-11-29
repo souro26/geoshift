@@ -1,0 +1,40 @@
+{
+  "backbone": "swin_t",
+  "heldout_region": "Africa",
+  "temperature": 0.980239,
+  "threshold_source": "in_distribution_validation",
+  "id_selective_prediction": [
+    {
+      "target_coverage": 1.0,
+      "confidence_threshold": 0.190958
+    },
+    {
+      "target_coverage": 0.95,
+      "confidence_threshold": 0.554118
+    },
+    {
+      "target_coverage": 0.9,
+      "confidence_threshold": 0.700442
+    },
+    {
+      "target_coverage": 0.85,
+      "confidence_threshold": 0.810566
+    },
+    {
+      "target_coverage": 0.8,
+      "confidence_threshold": 0.886837
+    },
+    {
+      "target_coverage": 0.7,
+      "confidence_threshold": 0.95711
+    },
+    {
+      "target_coverage": 0.6,
+      "confidence_threshold": 0.982115
+    },
+    {
+      "target_coverage": 0.5,
+      "confidence_threshold": 0.992633
+    }
+  ]
+}

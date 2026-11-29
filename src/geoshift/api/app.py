@@ -17,11 +17,15 @@ from fastapi.responses import FileResponse, HTMLResponse
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
+from geoshift.config import load_config, project_path
 from geoshift.inference import GeoShiftPredictor
 
-DEFAULT_FOLD_DIR = Path("outputs/experiments/linear_probe_resnet50/heldout_Africa")
-DEFAULT_SAMPLES_DIR = Path("assets/samples")
-DEFAULT_LOG_PATH = Path("outputs/logs/predictions.jsonl")
+_INFERENCE_CONFIG = load_config("inference.yml")
+_MODEL_CONFIG = load_config("models.yml")
+_PATH_CONFIG = load_config("paths.yml")
+DEFAULT_SERVING_DIR = project_path(_PATH_CONFIG["models"]["serving"])
+DEFAULT_SAMPLES_DIR = project_path(_PATH_CONFIG["assets"]["samples"])
+DEFAULT_LOG_PATH = project_path(_PATH_CONFIG["outputs"]["prediction_logs"])
 
 
 class HealthResponse(BaseModel):
@@ -78,7 +82,11 @@ class MetricsResponse(BaseModel):
 class PredictionMonitor:
     """Thread-safe prediction telemetry tracker and JSONL logger."""
 
-    def __init__(self, log_path: Path | None = None, window_size: int = 1000) -> None:
+    def __init__(
+        self,
+        log_path: Path | None = None,
+        window_size: int = _INFERENCE_CONFIG["monitor_window_size"],
+    ) -> None:
         self._lock = Lock()
         self._log_path = log_path
         self._latencies: deque[float] = deque(maxlen=window_size)
@@ -149,16 +157,29 @@ class PredictionMonitor:
                 avg_confidence=avg_conf,
                 avg_latency_ms=avg_lat,
                 p95_latency_ms=p95_lat,
-                top_predicted_classes=dict(self._class_counts.most_common(10)),
+                top_predicted_classes=dict(
+                    self._class_counts.most_common(
+                        _INFERENCE_CONFIG["top_predicted_classes"]
+                    )
+                ),
             )
 
 
 def _load_reliability_curve(fold_dir: Path) -> list[dict[str, Any]]:
     reliability_path = fold_dir / "reliability.json"
     if not reliability_path.exists():
-        return []
+        raise FileNotFoundError(
+            f"Missing validation reliability metadata: {reliability_path}"
+        )
     payload = json.loads(reliability_path.read_text(encoding="utf-8"))
-    return list(payload.get("ood_selective_prediction", []))
+    if payload.get("threshold_source") != "in_distribution_validation":
+        raise ValueError(
+            "Serving thresholds must be sourced from in-distribution validation."
+        )
+    curve = payload.get("id_selective_prediction")
+    if not isinstance(curve, list) or not curve:
+        raise ValueError("Reliability metadata is missing ID validation thresholds.")
+    return curve
 
 
 def _load_demo_samples(samples_dir: Path) -> list[dict[str, Any]]:
@@ -403,8 +424,8 @@ _INDEX_HTML = """<!DOCTYPE html>
             <span>Recommended</span>
           </button>
           <button type="button" class="mode-btn" data-cov="1.00">
-            <strong>Always Guess</strong>
-            <span>Never skip</span>
+            <strong>Full ID Coverage</strong>
+            <span>OOD inputs may still be skipped</span>
           </button>
         </div>
 
@@ -473,7 +494,6 @@ _INDEX_HTML = """<!DOCTYPE html>
     }
 
     function thresholdForCoverage(cov) {
-      if (cov >= 1.0) return 0.0;
       const match = reliabilityCurve.find(p => Math.abs(p.target_coverage - cov) < 1e-4);
       return match ? match.confidence_threshold : null;
     }
@@ -622,16 +642,29 @@ def create_app(
     predictor: GeoShiftPredictor | None = None,
     fold_dir: str | Path | None = None,
     backbone_name: str | None = None,
-    target_coverage: float = 0.90,
+    target_coverage: float = _INFERENCE_CONFIG["target_coverage"],
     log_path: str | Path | None = DEFAULT_LOG_PATH,
     samples_dir: str | Path | None = DEFAULT_SAMPLES_DIR,
 ) -> FastAPI:
     """Create a FastAPI app wrapping a GeoShiftPredictor, demo samples, and live monitor."""
 
-    resolved_fold_dir = Path(
-        fold_dir or os.environ.get("GEOSHIFT_FOLD_DIR", str(DEFAULT_FOLD_DIR))
+    resolved_backbone = backbone_name or os.environ.get(
+        "GEOSHIFT_BACKBONE", _MODEL_CONFIG["default_backbone"]
     )
-    resolved_backbone = backbone_name or os.environ.get("GEOSHIFT_BACKBONE", "resnet50")
+    resolved_target_coverage = float(
+        os.environ.get("GEOSHIFT_TARGET_COVERAGE", target_coverage)
+    )
+    if not 0.0 < resolved_target_coverage <= 1.0:
+        raise ValueError("GEOSHIFT_TARGET_COVERAGE must be in (0, 1].")
+    heldout_region = os.environ.get(
+        "GEOSHIFT_HELDOUT_REGION", _INFERENCE_CONFIG["heldout_region"]
+    )
+    configured_fold_dir = os.environ.get("GEOSHIFT_FOLD_DIR")
+    resolved_fold_dir = Path(
+        fold_dir
+        or configured_fold_dir
+        or DEFAULT_SERVING_DIR / resolved_backbone / f"heldout_{heldout_region}"
+    )
     resolved_log_env = os.environ.get("GEOSHIFT_LOG_PATH")
     resolved_log_path = (
         Path(resolved_log_env)
@@ -648,7 +681,7 @@ def create_app(
             application.state.predictor = GeoShiftPredictor.from_fold_dir(
                 fold_dir=resolved_fold_dir,
                 backbone_name=resolved_backbone,
-                target_coverage=target_coverage,
+                target_coverage=resolved_target_coverage,
             )
             application.state.reliability_curve = _load_reliability_curve(
                 resolved_fold_dir
@@ -657,7 +690,7 @@ def create_app(
 
     application = FastAPI(
         title="GeoShift Inference API",
-        version="0.3.0",
+        version=_INFERENCE_CONFIG["api"]["version"],
         description="Geographic domain-generalization image classifier with calibration, abstention, and monitoring.",
         lifespan=lifespan,
     )

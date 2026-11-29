@@ -1,4 +1,4 @@
-fold_dir: outputs/experiments/linear_probe_resnet50/heldout_Africa
+heldout_region: Africa
 target_coverage: 0.9
 fallback_temperature: 1.0
 log_path: outputs/logs/predictions.jsonl
@@ -9,13 +9,13 @@ top_predicted_classes: 10
 coverage_modes:
   - coverage: 0.9
     label: Balanced
-    description: "90% coverage — 92.4% OOD accuracy on Africa"
+    description: "90% ID validation coverage target; realized OOD coverage may differ"
   - coverage: 0.8
     label: High Precision
-    description: "80% coverage — 95.3% OOD accuracy on Africa"
+    description: "80% ID validation coverage target; realized OOD coverage may differ"
   - coverage: 1.0
-    label: Always Predict
-    description: "100% coverage — 87.8% OOD accuracy on Africa"
+    label: Full ID Coverage
+    description: "Accept all ID validation examples; OOD inputs may still be skipped"
 api:
   title: GeoShift Inference API
   version: "0.2.0"

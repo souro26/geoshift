@@ -7,6 +7,7 @@ from geoshift.evaluation.calibration import (
     compute_expected_calibration_error,
     compute_negative_log_likelihood,
     compute_selective_prediction_curve,
+    evaluate_selective_prediction_thresholds,
     fit_temperature,
 )
 from geoshift.evaluation.metrics import (
@@ -27,5 +28,6 @@ __all__ = [
     "compute_negative_log_likelihood",
     "compute_per_class_metrics",
     "compute_selective_prediction_curve",
+    "evaluate_selective_prediction_thresholds",
     "fit_temperature",
 ]

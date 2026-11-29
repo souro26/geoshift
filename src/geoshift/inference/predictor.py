@@ -20,9 +20,9 @@ def _extract_threshold_for_coverage(
     reliability_payload: dict[str, Any],
     target_coverage: float,
 ) -> float | None:
-    """Look up the confidence threshold for the closest target coverage."""
+    """Look up the ID-validation threshold for the requested coverage."""
 
-    curve = reliability_payload.get("ood_selective_prediction", [])
+    curve = reliability_payload.get("id_selective_prediction", [])
     for point in curve:
         if abs(float(point["target_coverage"]) - target_coverage) < 1e-6:
             return float(point["confidence_threshold"])
@@ -75,13 +75,58 @@ class GeoShiftPredictor:
         """Load a predictor from a saved linear-probe fold directory."""
 
         fold_path = Path(fold_dir)
-        artifact_path = fold_path / "logits_and_head.pt"
+        artifact_path = fold_path / "head.pt"
         if not artifact_path.exists():
-            raise FileNotFoundError(f"Missing fold artifact: {artifact_path}")
+            raise FileNotFoundError(f"Missing serving head: {artifact_path}")
 
         payload = torch.load(artifact_path, map_location="cpu", weights_only=True)
+        artifact_backbone = payload.get("backbone")
+        if artifact_backbone != backbone_name:
+            raise ValueError(
+                f"Serving head backbone ({artifact_backbone}) does not match "
+                f"requested backbone ({backbone_name})."
+            )
         head_state = payload["head_state_dict"]
         class_names = list(payload["class_names"])
+
+        reliability_path = fold_path / "reliability.json"
+        if not reliability_path.exists():
+            raise FileNotFoundError(
+                f"Missing validation reliability metadata: {reliability_path}"
+            )
+        reliability = json.loads(reliability_path.read_text(encoding="utf-8"))
+        if reliability.get("backbone") != backbone_name:
+            raise ValueError(
+                f"Reliability backbone ({reliability.get('backbone')}) does not "
+                f"match requested backbone ({backbone_name})."
+            )
+        heldout_region = fold_path.name.removeprefix("heldout_")
+        if reliability.get("heldout_region") != heldout_region:
+            raise ValueError(
+                "Reliability metadata held-out region does not match the serving "
+                f"directory ({heldout_region})."
+            )
+        if reliability.get("threshold_source") != "in_distribution_validation":
+            raise ValueError(
+                "Serving thresholds must be sourced from in-distribution "
+                "validation; regenerate reliability metadata."
+            )
+        if "id_selective_prediction" not in reliability:
+            raise ValueError(
+                "Reliability metadata is missing ID validation thresholds."
+            )
+
+        temperature = float(reliability["temperature"])
+        confidence_threshold = (
+            _extract_threshold_for_coverage(reliability, target_coverage)
+            if target_coverage is not None
+            else None
+        )
+        if target_coverage is not None and confidence_threshold is None:
+            raise ValueError(
+                f"No ID validation threshold is available for coverage "
+                f"{target_coverage:.2%}."
+            )
 
         has_dropout_prefix = any(k.startswith("1.") for k in head_state.keys())
         model = build_classifier(
@@ -96,19 +141,6 @@ class GeoShiftPredictor:
             ),
         )
         model.classifier.load_state_dict(head_state)
-
-        temperature = _INFERENCE_CONFIG["fallback_temperature"]
-        confidence_threshold = None
-        reliability_path = fold_path / "reliability.json"
-        if reliability_path.exists():
-            reliability = json.loads(reliability_path.read_text(encoding="utf-8"))
-            temperature = float(reliability.get("temperature", 1.0))
-            confidence_threshold = _extract_threshold_for_coverage(
-                reliability,
-                target_coverage=target_coverage,
-            )
-
-        heldout_region = fold_path.name.replace("heldout_", "")
 
         return cls(
             model=model,

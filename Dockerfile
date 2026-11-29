@@ -8,7 +8,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PORT=8000 \
     AWS_LWA_READINESS_CHECK_PATH=/health \
     GEOSHIFT_BACKBONE=resnet50 \
-    GEOSHIFT_FOLD_DIR=/app/outputs/experiments/linear_probe_resnet50/heldout_Africa \
     GEOSHIFT_LOG_PATH=/tmp/predictions.jsonl
 
 WORKDIR /app
@@ -34,17 +33,11 @@ RUN python -c "from torchvision import models; models.resnet50(weights=models.Re
 RUN pip install --no-cache-dir pyyaml
 
 COPY pyproject.toml ./
+COPY README.md ./
 COPY configs ./configs
 COPY src ./src
 COPY assets/samples ./assets/samples
-
-# Bundle lightweight linear-probe heads + calibration configs (~1 MB total)
-COPY outputs/experiments/linear_probe_resnet50/heldout_Africa/logits_and_head.pt \
-     outputs/experiments/linear_probe_resnet50/heldout_Africa/reliability.json \
-     ./outputs/experiments/linear_probe_resnet50/heldout_Africa/
-COPY outputs/experiments/linear_probe_swin_t/heldout_Africa/logits_and_head.pt \
-     outputs/experiments/linear_probe_swin_t/heldout_Africa/reliability.json \
-     ./outputs/experiments/linear_probe_swin_t/heldout_Africa/
+COPY models/serving ./models/serving
 
 RUN pip install --no-cache-dir --no-deps -e .
 

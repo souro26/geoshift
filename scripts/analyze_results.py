@@ -145,7 +145,10 @@ def plot_selective_prediction(experiment_dir: Path, output_path: Path) -> None:
         rel = json.loads(rel_path.read_text(encoding="utf-8"))
         curve = rel["ood_selective_prediction"]
         coverages = [pt["actual_coverage"] * 100.0 for pt in curve]
-        accuracies = [pt["accuracy"] * 100.0 for pt in curve]
+        accuracies = [
+            pt["accuracy"] * 100.0 if pt["accuracy"] is not None else np.nan
+            for pt in curve
+        ]
         ax.plot(coverages, accuracies, marker="o", linewidth=2, label=region)
 
     ax.set_xlabel("Coverage (% of samples accepted)")
