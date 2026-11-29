@@ -1,0 +1,50 @@
+[
+  {
+    "filename": "bag_1.jpg",
+    "true_label": "bag",
+    "region": "Africa",
+    "country": "Nigeria",
+    "source_index": 1
+  },
+  {
+    "filename": "hand_soap_1240.jpg",
+    "true_label": "hand_soap",
+    "region": "Africa",
+    "country": "South Africa",
+    "source_index": 1240
+  },
+  {
+    "filename": "dustbin_2015.jpg",
+    "true_label": "dustbin",
+    "region": "Africa",
+    "country": "Nigeria",
+    "source_index": 2015
+  },
+  {
+    "filename": "toothbrush_2567.jpg",
+    "true_label": "toothbrush",
+    "region": "Africa",
+    "country": "Nigeria",
+    "source_index": 2567
+  },
+  {
+    "filename": "bicycle_web.jpg",
+    "true_label": "bicycle",
+    "source": "Wikimedia Commons"
+  },
+  {
+    "filename": "bus_web.jpg",
+    "true_label": "bus",
+    "source": "Wikimedia Commons"
+  },
+  {
+    "filename": "dog_web.jpg",
+    "true_label": "dog",
+    "source": "Wikimedia Commons"
+  },
+  {
+    "filename": "chair_web.jpg",
+    "true_label": "chair",
+    "source": "Wikimedia Commons"
+  }
+]

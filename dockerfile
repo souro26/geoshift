@@ -1,8 +1,15 @@
 FROM python:3.11-slim
 
+# AWS Lambda Web Adapter: lets this exact FastAPI container run both locally and on AWS Lambda Function URL
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.9.1 /lambda-adapter /opt/extensions/lambda-adapter
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    GEOSHIFT_CONFIG_DIR=/app/configs
+    PORT=8000 \
+    AWS_LWA_READINESS_CHECK_PATH=/health \
+    GEOSHIFT_BACKBONE=resnet50 \
+    GEOSHIFT_FOLD_DIR=/app/outputs/experiments/linear_probe_resnet50/heldout_Africa \
+    GEOSHIFT_LOG_PATH=/tmp/predictions.jsonl
 
 WORKDIR /app
 
@@ -19,16 +26,14 @@ RUN pip install --no-cache-dir \
     pillow \
     numpy \
     pandas \
-    pyyaml \
     pydantic
 
 # Pre-cache both Champion (resnet50) and Challenger (swin_t) weights
 RUN python -c "from torchvision import models; models.resnet50(weights=models.ResNet50_Weights.DEFAULT); models.swin_t(weights=models.Swin_T_Weights.DEFAULT)"
 
 COPY pyproject.toml ./
-COPY README.md ./
 COPY src ./src
-COPY configs ./configs
+COPY assets/samples ./assets/samples
 
 # Bundle lightweight linear-probe heads + calibration configs (~1 MB total)
 COPY outputs/experiments/linear_probe_resnet50/heldout_Africa/logits_and_head.pt \
@@ -45,4 +50,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')" || exit 1
 
-CMD ["python", "-m", "geoshift.api"]
+CMD ["uvicorn", "geoshift.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
